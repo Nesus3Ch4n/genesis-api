@@ -41,6 +41,8 @@ class AssessmentCreateRequest(BaseModel):
     """Cuerpo de `POST /assessments`.
 
     TBD: `user_id` debe derivarse del JWT validado (REQ-GN-125) en vez del
+    cuerpo: el router lo sobrescribe con el id del token antes de ejecutar.
+    Se conserva el campo para compatibilidad del contrato.
     cuerpo. En Parte A se recibe explícitamente porque el módulo de autenticación
     aún no existe en este repositorio; la capa API es el único punto de entrada.
     TBD: la idempotencia por `submission_id` (REQ-GN-137/138) no se implementa en

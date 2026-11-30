@@ -26,7 +26,7 @@ class AwardXp:
         *,
         xp_reward: int | None = None,
     ) -> XpGrantResult:
-        anterior = self._repository.get_ledger_entry(event_type, source_id)
+        anterior = self._repository.get_ledger_entry(user_id, event_type, source_id)
         if anterior is not None:
             return XpGrantResult(
                 created=False,
@@ -42,24 +42,20 @@ class AwardXp:
                 503,
                 retryable=True,
             ) from None
-        return self._repository.grant_xp(
-            user_id, event_type, source_id, amount=monto
-        )
+        return self._repository.grant_xp(user_id, event_type, source_id, amount=monto)
 
     def for_experience(self, user_id: UUID, user_experience_id: UUID) -> XpGrantResult:
         """Deriva `xp_reward` del catálogo, nunca del cuerpo de la petición."""
         if (
             self._repository.get_ledger_entry(
-                XpEventType.EXPERIENCE_COMPLETED, user_experience_id
+                user_id, XpEventType.EXPERIENCE_COMPLETED, user_experience_id
             )
             is not None
         ):
             return self.execute(
                 user_id, XpEventType.EXPERIENCE_COMPLETED, user_experience_id
             )
-        recompensa = self._repository.get_experience_reward(
-            user_experience_id, user_id
-        )
+        recompensa = self._repository.get_experience_reward(user_experience_id, user_id)
         if recompensa is None:
             raise DomainError(
                 "XP_POLICY_UNAVAILABLE",

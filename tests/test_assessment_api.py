@@ -10,6 +10,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 import pytest
+from app.api.dependencies import get_current_user_id
 from app.api.errors import install_error_handlers
 from app.api.v1.assessment_router import get_assessment_repository
 from app.application.dtos.assessment_dto import (
@@ -139,15 +140,17 @@ def test_caso_de_uso_no_persiste_si_el_motor_rechaza_los_puntajes():
 @pytest.fixture()
 def client_con_fake():
     repo = InMemoryAssessmentRepository()
+    token_id = uuid4()
     app.dependency_overrides[get_assessment_repository] = lambda: repo
+    app.dependency_overrides[get_current_user_id] = lambda: token_id
     try:
-        yield TestClient(app), repo
+        yield TestClient(app), repo, token_id
     finally:
         app.dependency_overrides.clear()
 
 
 def test_post_assessments_devuelve_arquetipo_y_persiste(client_con_fake):
-    client, repo = client_con_fake
+    client, repo, token_id = client_con_fake
     user_id = uuid4()
 
     response = client.post(
@@ -160,11 +163,12 @@ def test_post_assessments_devuelve_arquetipo_y_persiste(client_con_fake):
     assert UUID(data["assessmentId"])
     assert data["instrumentVersion"] == "TBD"
     assert data["engineVersion"] == "TBD"
-    assert repo.get_profile_archetype(user_id) == "SONADOR_DESCONECTADO"
+    assert repo.get_profile_archetype(token_id) == "SONADOR_DESCONECTADO"
+    assert repo.get_profile_archetype(user_id) is None
 
 
 def test_post_assessments_rechaza_rango_invalido_sin_persistir(client_con_fake):
-    client, repo = client_con_fake
+    client, repo, _token_id = client_con_fake
     user_id = uuid4()
     body = payload(user_id)
     body["scores"]["presence"] = 99  # type: ignore[index]
@@ -180,7 +184,7 @@ def test_post_assessments_rechaza_rango_invalido_sin_persistir(client_con_fake):
 def test_post_assessments_rechaza_puntaje_no_entero_sin_persistir(
     client_con_fake, valor: object
 ):
-    client, repo = client_con_fake
+    client, repo, _token_id = client_con_fake
     user_id = uuid4()
     body = payload(user_id)
     body["scores"]["presence"] = valor  # type: ignore[index]
@@ -192,7 +196,7 @@ def test_post_assessments_rechaza_puntaje_no_entero_sin_persistir(
 
 
 def test_post_assessments_rechaza_arquetipo_enviado_por_cliente(client_con_fake):
-    client, repo = client_con_fake
+    client, repo, _token_id = client_con_fake
     user_id = uuid4()
     body = payload(user_id)
     body["assignedArchetype"] = "CONSTRUCTOR_SIN_ESTRUCTURA"
@@ -204,7 +208,7 @@ def test_post_assessments_rechaza_arquetipo_enviado_por_cliente(client_con_fake)
 
 
 def test_api_validacion_usa_contrato_sin_eco_de_datos(client_con_fake):
-    client, repo = client_con_fake
+    client, repo, _token_id = client_con_fake
     user_id = uuid4()
     body = payload(user_id)
     body["scores"]["presence"] = 99  # type: ignore[index]
@@ -245,22 +249,38 @@ def test_error_interno_no_filtra_detalles_tecnicos():
 
 
 def test_get_assessments_me_devuelve_solo_historial_propio(client_con_fake):
-    client, _repo = client_con_fake
-    user_a, user_b = uuid4(), uuid4()
-    client.post("/api/v1/assessments", json=payload(user_a, "EJECUTOR_RIGIDO"))
-    client.post("/api/v1/assessments", json=payload(user_a, "ANALISTA_PARALIZADO"))
-    client.post("/api/v1/assessments", json=payload(user_b, "BUSCADOR_EQUILIBRADO"))
+    client, repo, token_id = client_con_fake
+    client.post("/api/v1/assessments", json=payload(uuid4(), "EJECUTOR_RIGIDO"))
+    client.post("/api/v1/assessments", json=payload(uuid4(), "ANALISTA_PARALIZADO"))
+    # Siembra directa de otro usuario (vía caso de uso, sin pasar por el token).
+    otro = uuid4()
+    CalculateAssessment(repo).execute(
+        AssessmentCreateRequest(
+            userId=otro, scores=scores_del_arquetipo("BUSCADOR_EQUILIBRADO")
+        )
+    )
 
-    response = client.get("/api/v1/assessments/me", params={"userId": str(user_a)})
+    response = client.get("/api/v1/assessments/me")
 
     assert response.status_code == 200
     historial = response.json()
     assert len(historial) == 2
-    assert all(item["userId"] == str(user_a) for item in historial)
+    assert all(item["userId"] == str(token_id) for item in historial)
     assert {item["assignedArchetype"] for item in historial} == {
         "EJECUTOR_RIGIDO",
         "ANALISTA_PARALIZADO",
     }
+
+
+def test_post_ignora_user_id_del_cuerpo_y_usa_el_del_token(client_con_fake):
+    client, repo, token_id = client_con_fake
+    otro = uuid4()
+
+    response = client.post("/api/v1/assessments", json=payload(otro, "EJECUTOR_RIGIDO"))
+
+    assert response.status_code == 200
+    assert repo.get_profile_archetype(token_id) == "EJECUTOR_RIGIDO"
+    assert repo.get_profile_archetype(otro) is None
 
 
 # --- Cliente Supabase: configuración desde entorno, sin secretos quemados ---
@@ -284,7 +304,9 @@ def test_credenciales_supabase_faltan_fallan_sin_filtrar_valores(monkeypatch):
         get_supabase_credentials()
     mensaje = str(excinfo.value)
     assert "valor-de-prueba-no-real" not in mensaje
-    assert "service_role" not in mensaje.lower() or "SUPABASE_SERVICE_ROLE_KEY" in mensaje
+    assert (
+        "service_role" not in mensaje.lower() or "SUPABASE_SERVICE_ROLE_KEY" in mensaje
+    )
 
 
 def test_cliente_supabase_sin_config_falla_antes_de_importar_la_libreria(monkeypatch):

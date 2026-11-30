@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
 
 from app.application.errors import DomainError
-from app.domain.gamificacion import AccessType
+from app.domain.gamificacion import AccessType, to_utc
 
 if TYPE_CHECKING:
     from supabase import Client
@@ -85,7 +85,7 @@ class InMemoryAccessRepository:
                 raise DomainError(
                     "ACCESS_CODE_NOT_FOUND", "No se encontró el código.", 404
                 )
-            if registro.expires_at <= now:
+            if to_utc(registro.expires_at) <= to_utc(now):
                 raise DomainError(
                     "ACCESS_CODE_EXPIRED", "El código ya no está vigente.", 410
                 )
@@ -163,7 +163,7 @@ class SupabaseAccessRepository:
                 "ACCESS_CODE_ALREADY_REDEEMED", "El código ya fue redimido.", 409
             )
         try:
-            self._client.table("access_codes").update(
+            respuesta = self._client.table("access_codes").update(
                 {
                     "redeemed_by": str(user_id),
                     "redeemed_at": now.isoformat(),
@@ -176,6 +176,19 @@ class SupabaseAccessRepository:
                     "ACCESS_CODE_ALREADY_REDEEMED", "El código ya fue redimido.", 409
                 ) from None
             raise
+        if not respuesta.data:
+            actual = self.get_code(code)
+            if actual is None:
+                raise DomainError(
+                    "ACCESS_CODE_NOT_FOUND", "No se encontró el código.", 404
+                )
+            if to_utc(actual.expires_at) <= to_utc(now):
+                raise DomainError(
+                    "ACCESS_CODE_EXPIRED", "El código ya no está vigente.", 410
+                )
+            raise DomainError(
+                "ACCESS_CODE_ALREADY_REDEEMED", "El código ya fue redimido.", 409
+            )
         self._client.table("profiles").update(
             {
                 "access_type": AccessType.EBOOK_CODE.value,

@@ -85,7 +85,7 @@ class GamificacionRepository(Protocol):
     """Contrato mínimo para XP y economía de avatares."""
 
     def get_ledger_entry(
-        self, event_type: XpEventType, source_id: UUID
+        self, user_id: UUID, event_type: XpEventType, source_id: UUID
     ) -> XpLedgerEntry | None: ...
 
     def list_ledger(self, user_id: UUID) -> list[XpLedgerEntry]: ...
@@ -117,7 +117,7 @@ class InMemoryGamificacionRepository:
     def __init__(self) -> None:
         self._items: dict[UUID, AvatarItemRecord] = {}
         self._inventory: dict[tuple[UUID, UUID], InventoryRecord] = {}
-        self._ledger: dict[tuple[XpEventType, UUID], XpLedgerEntry] = {}
+        self._ledger: dict[tuple[UUID, XpEventType, UUID], XpLedgerEntry] = {}
         self._balances: dict[UUID, int] = {}
         self._rewards: dict[tuple[UUID, UUID], int] = {}
         self._lock = RLock()
@@ -138,10 +138,10 @@ class InMemoryGamificacionRepository:
             self._rewards[(user_experience_id, user_id)] = reward
 
     def get_ledger_entry(
-        self, event_type: XpEventType, source_id: UUID
+        self, user_id: UUID, event_type: XpEventType, source_id: UUID
     ) -> XpLedgerEntry | None:
         with self._lock:
-            return self._ledger.get((event_type, source_id))
+            return self._ledger.get((user_id, event_type, source_id))
 
     def list_ledger(self, user_id: UUID) -> list[XpLedgerEntry]:
         with self._lock:
@@ -161,7 +161,7 @@ class InMemoryGamificacionRepository:
         self, user_id: UUID, event_type: XpEventType, source_id: UUID, *, amount: int
     ) -> XpGrantResult:
         with self._lock:
-            clave = (event_type, source_id)
+            clave = (user_id, event_type, source_id)
             existente = self._ledger.get(clave)
             if existente is not None:
                 return XpGrantResult(
@@ -185,7 +185,9 @@ class InMemoryGamificacionRepository:
     def list_items(self, user_id: UUID) -> list[AvatarItemView]:
         with self._lock:
             propios = {
-                inv.item_id: inv for inv in self._inventory.values() if inv.user_id == user_id
+                inv.item_id: inv
+                for inv in self._inventory.values()
+                if inv.user_id == user_id
             }
             return [
                 AvatarItemView(
@@ -195,7 +197,9 @@ class InMemoryGamificacionRepository:
                     priceXp=item.price_xp,
                     imageUrl=item.image_url,
                     owned=item.id in propios,
-                    equipped=propios[item.id].is_equipped if item.id in propios else False,
+                    equipped=propios[item.id].is_equipped
+                    if item.id in propios
+                    else False,
                 )
                 for item in self._items.values()
             ]
@@ -301,11 +305,12 @@ class SupabaseGamificacionRepository:
         self._client = client
 
     def get_ledger_entry(
-        self, event_type: XpEventType, source_id: UUID
+        self, user_id: UUID, event_type: XpEventType, source_id: UUID
     ) -> XpLedgerEntry | None:
         respuesta = (
             self._client.table("xp_ledger")
             .select("*")
+            .eq("user_id", str(user_id))
             .eq("event_type", event_type.value)
             .eq("source_id", str(source_id))
             .maybe_single()
@@ -361,7 +366,7 @@ class SupabaseGamificacionRepository:
     def grant_xp(
         self, user_id: UUID, event_type: XpEventType, source_id: UUID, *, amount: int
     ) -> XpGrantResult:
-        existente = self.get_ledger_entry(event_type, source_id)
+        existente = self.get_ledger_entry(user_id, event_type, source_id)
         if existente is not None:
             return XpGrantResult(
                 created=False,
@@ -377,7 +382,7 @@ class SupabaseGamificacionRepository:
         try:
             self._client.table("xp_ledger").insert(fila).execute()
         except Exception:
-            ganado = self.get_ledger_entry(event_type, source_id)
+            ganado = self.get_ledger_entry(user_id, event_type, source_id)
             if ganado is not None:
                 return XpGrantResult(
                     created=False,
@@ -512,12 +517,12 @@ class SupabaseGamificacionRepository:
                 "Ese avatar no pertenece a tu inventario.",
                 404,
             )
-        self._client.table("user_avatar_inventory").update(
-            {"is_equipped": False}
-        ).eq("user_id", str(user_id)).eq("is_equipped", True).execute()
-        self._client.table("user_avatar_inventory").update(
-            {"is_equipped": True}
-        ).eq("id", str(objetivo.id)).eq("user_id", str(user_id)).execute()
+        self._client.table("user_avatar_inventory").update({"is_equipped": False}).eq(
+            "user_id", str(user_id)
+        ).eq("is_equipped", True).execute()
+        self._client.table("user_avatar_inventory").update({"is_equipped": True}).eq(
+            "id", str(objetivo.id)
+        ).eq("user_id", str(user_id)).execute()
         return EquipResult(
             inventory_id=objetivo.id,
             item_id=item_id,

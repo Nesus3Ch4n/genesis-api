@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from app.application.errors import DomainError
@@ -203,3 +203,21 @@ def test_equipar_item_no_poseido_responde_404() -> None:
 
     assert codigo(error.value) == "AVATAR_NOT_OWNED"
     assert error.value.status_code == 404
+
+
+def test_ledger_aisla_por_usuario_misma_fuente_otorga_a_cada_uno() -> None:
+    repo = InMemoryGamificacionRepository()
+    usuario_a, usuario_b = uuid4(), uuid4()
+    fuente = uuid4()
+    repo.add_experience_reward(fuente, usuario_a, 50)
+    repo.add_experience_reward(fuente, usuario_b, 50)
+    caso = AwardXp(repo)
+
+    ra = caso.for_experience(usuario_a, fuente)
+    rb = caso.for_experience(usuario_b, fuente)
+
+    assert ra.created is True and rb.created is True
+    assert repo.get_balance(usuario_a) == 50
+    assert repo.get_balance(usuario_b) == 50
+    assert len(repo.list_ledger(usuario_a)) == 1
+    assert len(repo.list_ledger(usuario_b)) == 1

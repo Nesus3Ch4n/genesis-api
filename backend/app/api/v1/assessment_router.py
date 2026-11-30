@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
+from app.api.dependencies import get_current_user_id
 from app.application.dtos.assessment_dto import (
     AssessmentCreateRequest,
     AssessmentHistoryDTO,
@@ -20,7 +21,7 @@ from app.infrastructure.repositories.assessment_repository import (
     SupabaseAssessmentRepository,
 )
 from app.infrastructure.supabase_client import create_supabase_client
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 
 router = APIRouter(prefix="/assessments", tags=["assessments"])
 
@@ -40,20 +41,24 @@ def get_calculate_assessment_use_case(
 @router.post("", response_model=AssessmentResultDTO)
 def create_assessment(
     request: AssessmentCreateRequest,
-    use_case: Annotated[CalculateAssessment, Depends(get_calculate_assessment_use_case)],
+    user_id: Annotated[UUID, Depends(get_current_user_id)],
+    use_case: Annotated[
+        CalculateAssessment, Depends(get_calculate_assessment_use_case)
+    ],
 ) -> AssessmentResultDTO:
-    """Valida nueve puntajes, calcula el arquetipo y persiste el resultado."""
-    return use_case.execute(request)
+    """Valida nueve puntajes, calcula el arquetipo y persiste el resultado.
+
+    El `user_id` se deriva del JWT validado y sobrescribe el del cuerpo (REQ-GN-125).
+    """
+    return use_case.execute(request.model_copy(update={"user_id": user_id}))
 
 
 @router.get("/me", response_model=list[AssessmentHistoryDTO])
 def list_my_assessments(
-    user_id: Annotated[UUID, Query(alias="userId")],
-    use_case: Annotated[CalculateAssessment, Depends(get_calculate_assessment_use_case)],
+    user_id: Annotated[UUID, Depends(get_current_user_id)],
+    use_case: Annotated[
+        CalculateAssessment, Depends(get_calculate_assessment_use_case)
+    ],
 ) -> list[AssessmentHistoryDTO]:
-    """Devuelve únicamente el historial del usuario solicitante.
-
-    TBD: en Parte A el `userId` llega como parámetro de consulta; en producción
-    debe derivarse del JWT validado (REQ-GN-125), nunca del cliente.
-    """
+    """Devuelve únicamente el historial del usuario del token (sin IDOR)."""
     return use_case.list_for_user(user_id)
