@@ -150,7 +150,7 @@ class SupabaseAssessmentRepository:
             .maybe_single()
             .execute()
         )
-        if not respuesta.data:
+        if respuesta is None or not respuesta.data:
             return None
         arquetipo = respuesta.data.get("current_archetype")
         return str(arquetipo) if arquetipo is not None else None

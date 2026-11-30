@@ -144,7 +144,7 @@ class SupabaseAccessRepository:
             .maybe_single()
             .execute()
         )
-        return self._de_codigo(respuesta.data) if respuesta.data else None
+        return self._de_codigo(respuesta.data) if respuesta is not None else None
 
     def redeem_code(
         self, code: str, user_id: UUID, *, now: datetime
@@ -209,7 +209,7 @@ class SupabaseAccessRepository:
             .maybe_single()
             .execute()
         )
-        return self._de_perfil(respuesta.data) if respuesta.data else None
+        return self._de_perfil(respuesta.data) if respuesta is not None else None
 
     def set_profile_access(
         self, user_id: UUID, access_type: str | None, access_expires_at: datetime | None

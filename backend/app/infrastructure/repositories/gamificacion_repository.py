@@ -299,7 +299,7 @@ def _equipar(fila: InventoryRecord) -> InventoryRecord:
 
 
 class SupabaseGamificacionRepository:
-    """Adaptador de service role; requiere la migración 006 propuesta (TBD)."""
+    """Adaptador de service role; requiere la migración 004 aplicada."""
 
     def __init__(self, client: Client) -> None:
         self._client = client
@@ -316,7 +316,7 @@ class SupabaseGamificacionRepository:
             .maybe_single()
             .execute()
         )
-        return self._de_ledger(respuesta.data) if respuesta.data else None
+        return self._de_ledger(respuesta.data) if respuesta is not None else None
 
     def list_ledger(self, user_id: UUID) -> list[XpLedgerEntry]:
         respuesta = (
@@ -335,7 +335,7 @@ class SupabaseGamificacionRepository:
             .maybe_single()
             .execute()
         )
-        if not respuesta.data:
+        if respuesta is None or not respuesta.data:
             return 0
         return int(respuesta.data.get("xp_points") or 0)
 
@@ -350,7 +350,7 @@ class SupabaseGamificacionRepository:
             .maybe_single()
             .execute()
         )
-        if not asignacion.data:
+        if asignacion is None or not asignacion.data:
             return None
         experiencia = (
             self._client.table("experiences")
@@ -359,7 +359,7 @@ class SupabaseGamificacionRepository:
             .maybe_single()
             .execute()
         )
-        if not experiencia.data:
+        if experiencia is None or not experiencia.data:
             return None
         return int(experiencia.data["xp_reward"])
 
@@ -429,7 +429,7 @@ class SupabaseGamificacionRepository:
             .maybe_single()
             .execute()
         )
-        if not respuesta.data:
+        if respuesta is None or not respuesta.data:
             return None
         fila = respuesta.data
         return AvatarItemRecord(
@@ -449,7 +449,7 @@ class SupabaseGamificacionRepository:
             .maybe_single()
             .execute()
         )
-        return self._de_inventario(respuesta.data) if respuesta.data else None
+        return self._de_inventario(respuesta.data) if respuesta is not None else None
 
     def purchase(self, user_id: UUID, item_id: UUID) -> PurchaseResult:
         item = self.get_item(item_id)

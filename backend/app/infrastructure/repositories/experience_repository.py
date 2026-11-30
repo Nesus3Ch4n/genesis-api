@@ -233,7 +233,7 @@ class SupabaseExperienceRepository:
             .maybe_single()
             .execute()
         )
-        if not respuesta.data:
+        if respuesta is None or not respuesta.data:
             return None
         value = respuesta.data.get("current_archetype")
         return str(value) if value is not None else None
@@ -258,7 +258,7 @@ class SupabaseExperienceRepository:
             .maybe_single()
             .execute()
         )
-        return self._de_catalogo(respuesta.data) if respuesta.data else None
+        return self._de_catalogo(respuesta.data) if respuesta is not None else None
 
     def get_active(self, user_id: UUID) -> UserExperienceRecord | None:
         respuesta = (
@@ -271,7 +271,7 @@ class SupabaseExperienceRepository:
             .maybe_single()
             .execute()
         )
-        return self._de_asignacion(respuesta.data) if respuesta.data else None
+        return self._de_asignacion(respuesta.data) if respuesta is not None else None
 
     def get_latest(self, user_id: UUID) -> UserExperienceRecord | None:
         respuesta = (
@@ -284,7 +284,7 @@ class SupabaseExperienceRepository:
             .maybe_single()
             .execute()
         )
-        return self._de_asignacion(respuesta.data) if respuesta.data else None
+        return self._de_asignacion(respuesta.data) if respuesta is not None else None
 
     def get_by_id(
         self, user_experience_id: UUID, user_id: UUID
@@ -297,7 +297,7 @@ class SupabaseExperienceRepository:
             .maybe_single()
             .execute()
         )
-        return self._de_asignacion(respuesta.data) if respuesta.data else None
+        return self._de_asignacion(respuesta.data) if respuesta is not None else None
 
     def create_assignment(
         self, user_id: UUID, experience_id: UUID

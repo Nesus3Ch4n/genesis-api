@@ -271,7 +271,7 @@ class SupabaseTesla369Repository:
             .maybe_single()
             .execute()
         )
-        return self._de_fila(respuesta.data) if respuesta.data else None
+        return self._de_fila(respuesta.data) if respuesta is not None else None
 
     def create_day(
         self, user_id: UUID, log_date: date, affirmation_statement: str
