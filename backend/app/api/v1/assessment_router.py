@@ -7,9 +7,8 @@ para poder sustituirlo por el fake en memoria durante las pruebas.
 from __future__ import annotations
 
 from typing import Annotated
-from uuid import UUID
 
-from app.api.dependencies import get_current_user_id
+from app.api.dependencies import CurrentUser, get_current_user
 from app.application.dtos.assessment_dto import (
     AssessmentCreateRequest,
     AssessmentHistoryDTO,
@@ -41,24 +40,27 @@ def get_calculate_assessment_use_case(
 @router.post("", response_model=AssessmentResultDTO)
 def create_assessment(
     request: AssessmentCreateRequest,
-    user_id: Annotated[UUID, Depends(get_current_user_id)],
+    me: Annotated[CurrentUser, Depends(get_current_user)],
     use_case: Annotated[
         CalculateAssessment, Depends(get_calculate_assessment_use_case)
     ],
 ) -> AssessmentResultDTO:
     """Valida nueve puntajes, calcula el arquetipo y persiste el resultado.
 
-    El `user_id` se deriva del JWT validado y sobrescribe el del cuerpo (REQ-GN-125).
+    Identidad y correo derivan del JWT validado; el `userId` del cuerpo se
+    sobrescribe y el perfil se garantiza antes de guardar (sin FK huérfana).
     """
-    return use_case.execute(request.model_copy(update={"user_id": user_id}))
+    return use_case.execute(
+        request.model_copy(update={"user_id": me.id}), email=me.email
+    )
 
 
 @router.get("/me", response_model=list[AssessmentHistoryDTO])
 def list_my_assessments(
-    user_id: Annotated[UUID, Depends(get_current_user_id)],
+    me: Annotated[CurrentUser, Depends(get_current_user)],
     use_case: Annotated[
         CalculateAssessment, Depends(get_calculate_assessment_use_case)
     ],
 ) -> list[AssessmentHistoryDTO]:
     """Devuelve únicamente el historial del usuario del token (sin IDOR)."""
-    return use_case.list_for_user(user_id)
+    return use_case.list_for_user(me.id)

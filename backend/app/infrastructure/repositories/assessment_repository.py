@@ -52,6 +52,8 @@ class AssessmentRecord:
 class AssessmentRepository(Protocol):
     """Contrato mínimo que debe cumplir cualquier adaptador de persistencia."""
 
+    def ensure_profile(self, user_id: UUID, email: str) -> None: ...
+
     def save(self, record: AssessmentRecord) -> AssessmentRecord: ...
 
     def list_by_user(self, user_id: UUID) -> list[AssessmentRecord]: ...
@@ -65,6 +67,12 @@ class InMemoryAssessmentRepository:
     def __init__(self) -> None:
         self._assessments: dict[UUID, list[AssessmentRecord]] = {}
         self._profile_archetypes: dict[UUID, str] = {}
+        self._profiles: dict[UUID, str] = {}
+
+    def ensure_profile(self, user_id: UUID, email: str) -> None:
+        """Crea el perfil si falta (idempotente); nombre provisional = local-part."""
+        if user_id not in self._profiles:
+            self._profiles[user_id] = email.split("@")[0] if "@" in email else "usuario"
 
     def save(self, record: AssessmentRecord) -> AssessmentRecord:
         self._assessments.setdefault(record.user_id, []).append(record)
@@ -88,13 +96,21 @@ class SupabaseAssessmentRepository:
     TBD: REQ-GN-136 exige atomicidad entre la evaluación y el perfil; el plan
     D-04 prevé un camino transaccional con `DATABASE_URL` + `psycopg`. Esta
     implementación encadena dos llamadas y queda marcada como pendiente para
-    producción. También requiere la migración 004 para las columnas
+    producción. Requiere la migración 005 para las columnas
     `submission_id`, `instrument_version` y `engine_version`. No se utiliza en
     las pruebas.
     """
 
     def __init__(self, client: Client) -> None:
         self._client = client
+
+    def ensure_profile(self, user_id: UUID, email: str) -> None:
+        """Crea el perfil si falta (upsert idempotente por id)."""
+        nombre = email.split("@")[0] if "@" in email else "usuario"
+        self._client.table("profiles").upsert(
+            {"id": str(user_id), "email": email, "full_name": nombre},
+            on_conflict="id",
+        ).execute()
 
     def save(self, record: AssessmentRecord) -> AssessmentRecord:
         fila: dict[str, object] = {

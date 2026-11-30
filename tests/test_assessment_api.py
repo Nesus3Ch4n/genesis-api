@@ -10,7 +10,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 import pytest
-from app.api.dependencies import get_current_user_id
+from app.api.dependencies import CurrentUser, get_current_user
 from app.api.errors import install_error_handlers
 from app.api.v1.assessment_router import get_assessment_repository
 from app.application.dtos.assessment_dto import (
@@ -142,7 +142,9 @@ def client_con_fake():
     repo = InMemoryAssessmentRepository()
     token_id = uuid4()
     app.dependency_overrides[get_assessment_repository] = lambda: repo
-    app.dependency_overrides[get_current_user_id] = lambda: token_id
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(
+        id=token_id, email="test@example.com"
+    )
     try:
         yield TestClient(app), repo, token_id
     finally:
@@ -315,3 +317,22 @@ def test_cliente_supabase_sin_config_falla_antes_de_importar_la_libreria(monkeyp
 
     with pytest.raises(RuntimeError, match="SUPABASE_URL"):
         create_supabase_client()
+
+
+def test_post_crea_perfil_si_no_existe_y_no_duplica(client_con_fake):
+    client, repo, token_id = client_con_fake
+    assert token_id not in repo._profiles
+
+    response = client.post(
+        "/api/v1/assessments", json=payload(uuid4(), "EJECUTOR_RIGIDO")
+    )
+
+    assert response.status_code == 200
+    assert token_id in repo._profiles
+    assert repo._profiles[token_id] == "test"
+
+    response2 = client.post(
+        "/api/v1/assessments", json=payload(uuid4(), "EJECUTOR_RIGIDO")
+    )
+    assert response2.status_code == 200
+    assert list(repo._profiles).count(token_id) == 1

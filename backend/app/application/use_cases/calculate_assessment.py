@@ -37,8 +37,16 @@ class CalculateAssessment:
         self._repository = repository
         self._engine = engine
 
-    def execute(self, request: AssessmentCreateRequest) -> AssessmentResultDTO:
-        """Calcula el arquetipo en el servidor y lo persiste con la evaluación."""
+    def execute(
+        self, request: AssessmentCreateRequest, email: str | None = None
+    ) -> AssessmentResultDTO:
+        """Calcula el arquetipo en el servidor y lo persiste con la evaluación.
+
+        Si llega `email` (derivado del JWT, nunca del cliente), garantiza el
+        perfil antes de guardar para no violar la FK profiles.id.
+        """
+        if email:
+            self._repository.ensure_profile(request.user_id, email)
         puntajes = request.scores.to_domain_dict()
         arquetipo = self._engine(puntajes)
         registro = AssessmentRecord(
