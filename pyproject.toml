@@ -13,4 +13,4 @@ include = ["backend*"]
 namespaces = false
 
 [tool.vercel]
-entrypoint = "backend.app.main:app"
+entrypoint = "api.index:app"
