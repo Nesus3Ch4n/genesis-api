@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+from app.application.errors import DomainError
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -81,6 +82,20 @@ def install_error_handlers(app: FastAPI) -> None:
                 "VALIDATION_ERROR",
                 _MENSAJE_VALIDACION,
                 details=_detalles_validacion(exc),
+            ),
+        )
+
+    @app.exception_handler(DomainError)
+    async def domain_exception_handler(
+        _request: Request, exc: DomainError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=error_payload(
+                exc.code,
+                exc.message,
+                retryable=exc.retryable,
+                details=exc.details,
             ),
         )
 
