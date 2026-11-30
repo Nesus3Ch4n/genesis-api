@@ -1,7 +1,6 @@
 """Tests del motor de arquetipos (dominio puro, sin I/O)."""
 
 import pytest
-
 from app.domain.archetype import ARCHETYPE_VECTORS, CAPACITIES, assign_archetype
 
 

@@ -1,8 +1,13 @@
 """API Génesis (FastAPI, serverless Vercel). Punto de entrada mínimo."""
 
+from app.api.errors import install_error_handlers
+from app.api.v1.assessment_router import router as assessment_router
 from fastapi import FastAPI
 
 app = FastAPI(title="Genesis API", version="0.1.0")
+
+install_error_handlers(app)
+app.include_router(assessment_router, prefix="/api/v1")
 
 
 @app.get("/health")
