@@ -16,3 +16,6 @@ venv/
 .tmp/
 *.log
 .DS_Store
+
+.vercel
+.env*
