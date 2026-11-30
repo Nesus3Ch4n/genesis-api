@@ -1,0 +1,18 @@
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+venv/
+.venv/
+
+# env (nunca commitear)
+.env
+.env.*
+!.env.example
+
+# sistema
+.tmp/
+*.log
+.DS_Store
