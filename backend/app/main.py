@@ -15,13 +15,7 @@ app = FastAPI(title="Genesis API", version="0.1.0")
 
 # CORS para el frontend web (orígenes explícitos, sin comodines con credenciales).
 # Configurable vía GENESIS_CORS_ORIGINS="https://a,https://b".
-_CORS_DEFAULT = ",".join(
-    [
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "https://genesis-web-fawn.vercel.app",
-    ]
-)
+_CORS_DEFAULT = "http://localhost:3000,http://127.0.0.1:3000,https://genesis-web-fawn.vercel.app"
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in os.environ.get("GENESIS_CORS_ORIGINS", _CORS_DEFAULT).split(",") if o.strip()],
