@@ -6,12 +6,13 @@ secretos ni datos personales. Los mensajes son genéricos y en español.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from uuid import uuid4
 
 from app.application.errors import DomainError
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 _MENSAJE_VALIDACION = "Revisa los campos señalados."
 _MENSAJE_INTERNO = "No se pudo completar la operación. Inténtalo de nuevo."
@@ -56,13 +57,14 @@ def error_payload(
     *,
     retryable: bool = False,
     details: list[dict[str, str]] | None = None,
+    correlation_id: str | None = None,
 ) -> dict[str, object]:
-    """Construye el sobre común de error con un correlationId no personal."""
+    """Construye el sobre común con un correlationId no personal."""
     return {
         "error": {
             "code": code,
             "message": message,
-            "correlationId": f"req_{uuid4().hex}",
+            "correlationId": correlation_id or f"req_{uuid4().hex}",
             "retryable": retryable,
             "details": details or [],
         }
@@ -70,11 +72,22 @@ def error_payload(
 
 
 def install_error_handlers(app: FastAPI) -> None:
-    """Registra handlers de validación y error interno sin filtrar detalles."""
+    """Registra correlación, validación, dominio y error interno sin filtrar PII."""
+
+    @app.middleware("http")
+    async def correlation_id_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        correlation_id = f"req_{uuid4().hex}"
+        request.state.correlation_id = correlation_id
+        response = await call_next(request)
+        response.headers["X-Correlation-Id"] = correlation_id
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(
-        _request: Request, exc: RequestValidationError
+        request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         return JSONResponse(
             status_code=422,
@@ -82,12 +95,13 @@ def install_error_handlers(app: FastAPI) -> None:
                 "VALIDATION_ERROR",
                 _MENSAJE_VALIDACION,
                 details=_detalles_validacion(exc),
+                correlation_id=getattr(request.state, "correlation_id", None),
             ),
         )
 
     @app.exception_handler(DomainError)
     async def domain_exception_handler(
-        _request: Request, exc: DomainError
+        request: Request, exc: DomainError
     ) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
@@ -96,14 +110,19 @@ def install_error_handlers(app: FastAPI) -> None:
                 exc.message,
                 retryable=exc.retryable,
                 details=exc.details,
+                correlation_id=getattr(request.state, "correlation_id", None),
             ),
         )
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(
-        _request: Request, _exc: Exception
+        request: Request, _exc: Exception
     ) -> JSONResponse:
         return JSONResponse(
             status_code=500,
-            content=error_payload("INTERNAL_ERROR", _MENSAJE_INTERNO),
+            content=error_payload(
+                "INTERNAL_ERROR",
+                _MENSAJE_INTERNO,
+                correlation_id=getattr(request.state, "correlation_id", None),
+            ),
         )

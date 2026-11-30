@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-
 from app.api.errors import install_error_handlers
 from app.application.errors import DomainError
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 
 def test_correlation_id_es_el_mismo_en_header_y_cuerpo_de_error() -> None:

@@ -41,3 +41,11 @@ class CompleteExperienceRequest(BaseModel):
     journal_entry: str | None = Field(default=None, alias="journalEntry")
     reflection_rating: StrictInt = Field(ge=1, le=5, alias="reflectionRating")
     selected_emotion: str | None = Field(default=None, alias="selectedEmotion")
+
+    @field_validator("journal_entry")
+    @classmethod
+    def journal_presente_no_blanco(cls, value: str | None) -> str | None:
+        """Opcional según la tarea, pero no admite texto vacío si se envía."""
+        if value is not None and not value.strip():
+            raise ValueError("El journaling no puede estar en blanco.")
+        return value

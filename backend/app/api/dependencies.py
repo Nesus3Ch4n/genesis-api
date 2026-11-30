@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Protocol
+from collections.abc import Callable
+from typing import Annotated, Any, Protocol
 from uuid import UUID
 
 from app.application.errors import DomainError
@@ -20,9 +21,14 @@ class TokenVerifier(Protocol):
 class SupabaseTokenVerifier:
     """Valida el access token contra Supabase Auth sin registrar su valor."""
 
+    def __init__(
+        self, client_factory: Callable[[], Any] = create_supabase_client
+    ) -> None:
+        self._client_factory = client_factory
+
     def __call__(self, token: str) -> UUID:
         try:
-            client = create_supabase_client()
+            client = self._client_factory()
             respuesta = client.auth.get_user(token)
         except Exception:  # noqa: BLE001 - frontera externa de Auth sin PII
             raise DomainError(

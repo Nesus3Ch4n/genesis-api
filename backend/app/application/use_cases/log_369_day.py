@@ -14,9 +14,13 @@ from app.application.dtos.tesla369_dto import (
 )
 from app.infrastructure.repositories.tesla369_repository import Tesla369Repository
 
+# TBD-GN2-06: UTC es un valor provisional hasta aprobar la zona horaria de la
+# aplicación. El reloj es inyectable para cambiar la política sin tocar la API.
+ZONA_HORARIA_TBD = UTC
+
 
 def _ahora_utc() -> datetime:
-    return datetime.now(UTC)
+    return datetime.now(ZONA_HORARIA_TBD)
 
 
 class Log369Day:
