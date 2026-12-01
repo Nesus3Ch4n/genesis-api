@@ -14,6 +14,9 @@ from app.infrastructure.repositories.experience_repository import (
     ExperienceRecord,
     InMemoryExperienceRepository,
 )
+from app.infrastructure.repositories.gamificacion_repository import (
+    InMemoryGamificacionRepository,
+)
 
 ARQUETIPO = "EJECUTOR_RIGIDO"
 OTRO_ARQUETIPO = "ANALISTA_PARALIZADO"
@@ -155,9 +158,7 @@ def test_no_permite_completar_dos_veces_con_otro_submission_id() -> None:
     use_case.execute(user_id, asignada.id, solicitud())
 
     with pytest.raises(DomainError) as error:
-        use_case.execute(
-            user_id, asignada.id, solicitud(submission_id=UUID(int=100))
-        )
+        use_case.execute(user_id, asignada.id, solicitud(submission_id=UUID(int=100)))
 
     assert codigo(error.value) == "EXPERIENCE_ALREADY_COMPLETED"
     assert error.value.status_code == 409
@@ -220,3 +221,45 @@ def test_emocion_no_aprobada_se_rechaza_sin_persistir() -> None:
     assert codigo(error.value) == "EMOTION_NOT_ALLOWED"
     assert error.value.status_code == 422
     assert repo.get_latest(user_id).status == "LOCKED_INTERFACE"
+
+
+def test_emocion_de_taxonomia_cerrada_se_acepta() -> None:
+    from app.application.dtos.experience_dto import CompleteExperienceRequest as CER
+
+    repo = repositorio_con_catalogo()
+    user_id = UUID(int=1)
+    asignada = AssignExperience(repo).execute(user_id)
+    request = CER(
+        submissionId=UUID(int=99),
+        reflectionRating=4,
+        journalEntry="Reflexion de prueba.",
+        selectedEmotion="En calma",
+    )
+
+    resultado = CompleteExperience(repo).execute(user_id, asignada.id, request)
+
+    assert resultado.reflection_rating == 4
+    assert resultado.selected_emotion == "En calma"
+
+
+def test_completar_otorga_xp_al_usuario() -> None:
+    from app.application.dtos.experience_dto import CompleteExperienceRequest as CER2
+
+    repo = repositorio_con_catalogo()
+    gami = InMemoryGamificacionRepository()
+    user_id = UUID(int=7)
+    repo.set_profile_archetype(user_id, ARQUETIPO)
+    asignada = AssignExperience(repo).execute(user_id)
+    ux_id = repo.list_by_user(user_id)[0].id
+    assert ux_id == asignada.id
+    gami.add_experience_reward(ux_id, user_id, 50)
+    caso = CompleteExperience(repo, gami)
+
+    caso.execute(
+        user_id,
+        asignada.id,
+        CER2(submissionId=UUID(int=98), reflectionRating=5),
+    )
+
+    assert gami.get_balance(user_id) == 50
+    assert len(gami.list_ledger(user_id)) == 1

@@ -7,10 +7,16 @@ from uuid import UUID
 
 import pytest
 from app.api.dependencies import get_current_user_id
-from app.api.v1.experience_router import get_experience_repository
+from app.api.v1.experience_router import (
+    get_experience_repository,
+    get_gamificacion_repository,
+)
 from app.infrastructure.repositories.experience_repository import (
     ExperienceRecord,
     InMemoryExperienceRepository,
+)
+from app.infrastructure.repositories.gamificacion_repository import (
+    InMemoryGamificacionRepository,
 )
 from app.main import app
 from fastapi.testclient import TestClient
@@ -35,6 +41,7 @@ def client_con_fake():
     )
     app.dependency_overrides[get_experience_repository] = lambda: repo
     app.dependency_overrides[get_current_user_id] = lambda: user_id
+    app.dependency_overrides[get_gamificacion_repository] = lambda: InMemoryGamificacionRepository()
     try:
         yield TestClient(app), repo, user_id
     finally:

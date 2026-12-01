@@ -17,6 +17,10 @@ from app.infrastructure.repositories.experience_repository import (
     ExperienceRepository,
     SupabaseExperienceRepository,
 )
+from app.infrastructure.repositories.gamificacion_repository import (
+    GamificacionRepository,
+    SupabaseGamificacionRepository,
+)
 from app.infrastructure.supabase_client import create_supabase_client
 from fastapi import APIRouter, Depends
 
@@ -34,10 +38,17 @@ def get_assign_experience_use_case(
     return AssignExperience(repository)
 
 
+def get_gamificacion_repository() -> GamificacionRepository:
+    return SupabaseGamificacionRepository(create_supabase_client())
+
+
 def get_complete_experience_use_case(
     repository: Annotated[ExperienceRepository, Depends(get_experience_repository)],
+    gamificacion: Annotated[
+        GamificacionRepository, Depends(get_gamificacion_repository)
+    ],
 ) -> CompleteExperience:
-    return CompleteExperience(repository)
+    return CompleteExperience(repository, gamificacion)
 
 
 @router.post("/assign", response_model=ExperienceView, status_code=201)

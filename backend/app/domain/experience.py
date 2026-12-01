@@ -10,3 +10,10 @@ class ExperienceStatus(str, Enum):
 
     LOCKED_INTERFACE = "LOCKED_INTERFACE"
     COMPLETED = "COMPLETED"
+
+
+#: Taxonomía cerrada de emociones para el registro (spec 002 + UI v0).
+#: Cualquier otro valor se rechaza con 422; ampliarla requiere spec.
+EXPERIENCE_EMOTIONS: frozenset = frozenset(
+    {"En calma", "Tenso", "Disperso", "Motivado", "Cansado"}
+)

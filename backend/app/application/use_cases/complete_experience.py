@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -10,18 +11,29 @@ from app.application.dtos.experience_dto import (
     ExperienceView,
 )
 from app.application.errors import DomainError
-from app.domain.experience import ExperienceStatus
+from app.application.use_cases.award_xp import AwardXp
+from app.domain.experience import EXPERIENCE_EMOTIONS, ExperienceStatus
 from app.infrastructure.repositories.experience_repository import (
     ExperienceRepository,
     UserExperienceRecord,
 )
+from app.infrastructure.repositories.gamificacion_repository import (
+    GamificacionRepository,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class CompleteExperience:
     """Valida propiedad, estado y contenido antes de confirmar la compleción."""
 
-    def __init__(self, repository: ExperienceRepository) -> None:
+    def __init__(
+        self,
+        repository: ExperienceRepository,
+        gamificacion: GamificacionRepository | None = None,
+    ) -> None:
         self._repository = repository
+        self._gamificacion = gamificacion
 
     def execute(
         self,
@@ -39,6 +51,7 @@ class CompleteExperience:
 
         if actual.completion_submission_id == request.submission_id:
             if self._mismo_contenido(actual, request):
+                self._otorgar_xp(user_id, user_experience_id)
                 return self._vista(actual)
             raise DomainError(
                 "IDEMPOTENCY_CONFLICT",
@@ -58,7 +71,10 @@ class CompleteExperience:
                 "La experiencia no está disponible para completar.",
                 409,
             )
-        if request.selected_emotion is not None:
+        if (
+            request.selected_emotion is not None
+            and request.selected_emotion not in EXPERIENCE_EMOTIONS
+        ):
             raise DomainError(
                 "EMOTION_NOT_ALLOWED",
                 "La taxonomía de emociones aún no está aprobada.",
@@ -75,6 +91,7 @@ class CompleteExperience:
             completed_at=datetime.now(UTC),
         )
         if completada is not None:
+            self._otorgar_xp(user_id, user_experience_id)
             return self._vista(completada)
 
         # Otra escritura pudo ganar la carrera entre la lectura y el UPDATE.
@@ -87,6 +104,7 @@ class CompleteExperience:
             )
         if actual.completion_submission_id == request.submission_id:
             if self._mismo_contenido(actual, request):
+                self._otorgar_xp(user_id, user_experience_id)
                 return self._vista(actual)
             raise DomainError(
                 "IDEMPOTENCY_CONFLICT",
@@ -98,6 +116,15 @@ class CompleteExperience:
             "La experiencia ya está completada.",
             409,
         )
+
+    def _otorgar_xp(self, user_id: UUID, user_experience_id: UUID) -> None:
+        """Otorga XP best-effort; nunca rompe la confirmación (reconciliación TBD)."""
+        if self._gamificacion is None:
+            return
+        try:
+            AwardXp(self._gamificacion).for_experience(user_id, user_experience_id)
+        except Exception:  # noqa: BLE001 - XP best-effort; nunca rompe la confirmacion
+            logger.warning("xp_no_otorgado user=%s", user_id)
 
     @staticmethod
     def _mismo_contenido(
