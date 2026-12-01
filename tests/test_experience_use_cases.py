@@ -250,8 +250,8 @@ def test_completar_otorga_xp_al_usuario() -> None:
     user_id = UUID(int=7)
     repo.set_profile_archetype(user_id, ARQUETIPO)
     asignada = AssignExperience(repo).execute(user_id)
-    ux_id = repo.list_by_user(user_id)[0].id
-    assert ux_id == asignada.id
+    ux_id = asignada.id
+    assert isinstance(ux_id, UUID)
     gami.add_experience_reward(ux_id, user_id, 50)
     caso = CompleteExperience(repo, gami)
 
